@@ -3,63 +3,79 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>What's the Score</title>
+<meta name="application-name" content="What's the Score">
+<meta name="apple-mobile-web-app-title" content="What's the Score">
+<meta name="description" content="What's the Score — a pickleball scorekeeper for phones and smartwatches.">
 <meta name="theme-color" content="#1F5AA6">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>Pickleball Score</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='11' fill='%23E4EF3B' stroke='%23A8B320'/%3E%3Cg fill='%239AA51C'%3E%3Ccircle cx='12' cy='12' r='1.6'/%3E%3Ccircle cx='17.5' cy='12' r='1.5'/%3E%3Ccircle cx='6.5' cy='12' r='1.5'/%3E%3Ccircle cx='14.75' cy='16.76' r='1.5'/%3E%3Ccircle cx='9.25' cy='16.76' r='1.5'/%3E%3Ccircle cx='14.75' cy='7.24' r='1.5'/%3E%3Ccircle cx='9.25' cy='7.24' r='1.5'/%3E%3C/g%3E%3C/svg%3E">
 <style>
   :root{
-    --blue:#1F5AA6;        /* court blue */
-    --blue-dark:#16467F;
-    --red:#B8322C;         /* kitchen red */
+    --court:#1F5AA6;       /* court color (Settings) */
+    --court-dark:#16467F;
+    --kitchen:#B8322C;     /* kitchen color (Settings) */
     --line:#FFFFFF;
-    --grey:#7F868E;        /* Home button */
+    --grey:#7F868E;        /* Home / Done buttons */
     --green:#2E9E4F;       /* Start Game */
     --kh:31.82%;           /* kitchen height: 14 ft of a 44 ft court */
     --lw:max(2px, .55vmin);/* line width */
-    --u:min(1vmin, 4.4px); /* Home screen sizing unit */
+    --u:min(1vmin, 4.4px); /* menu sizing unit */
   }
   *{box-sizing:border-box;margin:0;padding:0}
-  html,body{height:100%;background:var(--blue);color:#fff;
+  html,body{height:100%;background:var(--court);color:#fff;
     font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
     overscroll-behavior:none;-webkit-text-size-adjust:100%}
   body{position:fixed;inset:0;overflow:hidden;
     user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
   button{font:inherit;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
-  .screen{position:absolute;inset:0}
+  .screen{position:absolute;inset:0;background:var(--court)}
   [hidden]{display:none!important}
 
-  /* ---------- Home ---------- */
-  #home{display:flex;overflow-y:auto;
+  /* ---------- Home & Settings ---------- */
+  .menu{display:flex;overflow-y:auto;
     padding:calc(env(safe-area-inset-top) + 4vmin) 4vmin calc(env(safe-area-inset-bottom) + 4vmin)}
-  .home-inner{margin:auto;width:min(88vw,360px);display:flex;flex-direction:column;align-items:stretch;gap:calc(var(--u)*3)}
-  .title{display:flex;align-items:center;justify-content:center;gap:.35em;
-    font-size:calc(var(--u)*9);font-weight:800;letter-spacing:.01em;margin-bottom:calc(var(--u)*3)}
-  .title svg{width:1em;height:1em}
+  .panel{margin:auto;width:min(88vw,360px);display:flex;flex-direction:column;align-items:stretch;gap:calc(var(--u)*3)}
   .seg{display:flex;height:calc(var(--u)*15);border:var(--lw) solid #fff;border-radius:999px;
     padding:calc(var(--u)*.8);gap:calc(var(--u)*.8)}
   .seg button{flex:1;min-width:0;border:0;border-radius:999px;background:transparent;color:#fff;
-    font-size:calc(var(--u)*6);font-weight:700;cursor:pointer;white-space:nowrap}
-  .seg button.on{background:#fff;color:var(--blue-dark)}
+    font-size:calc(var(--u)*6);font-weight:700;cursor:pointer;white-space:nowrap;
+    display:flex;align-items:center;justify-content:center;gap:.3em}
+  .seg button.on{background:#fff;color:var(--court-dark)}
+  .seg .mini{width:.85em;height:.85em;display:none}
+  .seg button.on .mini{display:block}
+  .seg .dot{flex:none;width:.85em;height:.85em;border-radius:50%;border:2px solid #fff}
+  .seg button.on .dot{border-color:rgba(0,0,0,.25)}
   .caption{text-align:center;font-size:calc(var(--u)*4.2);font-weight:700;letter-spacing:.16em;
     text-transform:uppercase;opacity:.8;margin-bottom:calc(var(--u)*-1.5)}
-  .start{height:calc(var(--u)*16);margin-top:calc(var(--u)*2);border:0;border-radius:999px;
-    background:var(--green);color:#fff;font-size:calc(var(--u)*6.5);font-weight:800;cursor:pointer;
-    box-shadow:0 calc(var(--u)*.9) 0 rgba(0,0,0,.25)}
-  .start:active{transform:translateY(calc(var(--u)*.6));box-shadow:0 calc(var(--u)*.3) 0 rgba(0,0,0,.25)}
+  .start-row{display:flex;gap:calc(var(--u)*2.5);margin-top:calc(var(--u)*2)}
+  .gear{flex:none;width:calc(var(--u)*16);height:calc(var(--u)*16);border-radius:50%;
+    border:var(--lw) solid #fff;background:transparent;color:#fff;display:grid;place-items:center;cursor:pointer}
+  .gear svg{width:60%;height:60%}
+  .gear:active{background:rgba(255,255,255,.18)}
+  .start,.done{height:calc(var(--u)*16);border:0;border-radius:999px;color:#fff;
+    font-size:calc(var(--u)*6.5);font-weight:800;cursor:pointer;box-shadow:0 calc(var(--u)*.9) 0 rgba(0,0,0,.25)}
+  .start{flex:1;background:var(--green)}
+  .done{background:var(--grey);margin-top:calc(var(--u)*2)}
+  .start:active,.done:active{transform:translateY(calc(var(--u)*.6));box-shadow:0 calc(var(--u)*.3) 0 rgba(0,0,0,.25)}
+
   /* round / square watch: keep everything inside the inscribed circle */
-  .round .home-inner{width:68vmin;gap:calc(var(--u)*2)}
-  .round .seg{height:calc(var(--u)*13)}
-  .round .title{display:none}
-  .round .start{width:58vmin;height:calc(var(--u)*15);align-self:center}
-  @media (max-height:340px){ .title{display:none} }
+  .round .panel{width:68vmin;gap:calc(var(--u)*2)}
+  .round .seg{height:calc(var(--u)*12)}
+  .round .seg button{font-size:calc(var(--u)*5.4)}
+  .round .start-row{width:60vmin;align-self:center}
+  .round .gear{width:calc(var(--u)*14);height:calc(var(--u)*14)}
+  .round .start{height:calc(var(--u)*14)}
+  .round .done{width:48vmin;height:calc(var(--u)*13);align-self:center;margin-top:calc(var(--u)*1)}
+  .round .sw-text{display:none}               /* color swatches only on round faces */
+  .round .seg .dot{width:1.35em;height:1.35em}
 
   /* ---------- Game ---------- */
-  #game{background:var(--blue);touch-action:manipulation;cursor:pointer;overflow:hidden}
+  #game{touch-action:manipulation;cursor:pointer;overflow:hidden}
   .kitchen{position:absolute;left:0;right:0;top:calc((100% - var(--kh)) / 2);height:var(--kh);
-    background:var(--red);border-top:var(--lw) solid var(--line);border-bottom:var(--lw) solid var(--line);
+    background:var(--kitchen);border-top:var(--lw) solid var(--line);border-bottom:var(--lw) solid var(--line);
     display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}
   .cline{position:absolute;left:50%;width:var(--lw);transform:translateX(-50%);background:var(--line);
     height:calc((100% - var(--kh)) / 2);pointer-events:none}
@@ -71,7 +87,7 @@
   @keyframes bump{from{transform:scale(1.1)}to{transform:scale(1)}}
   #measure{position:absolute;left:-9999px;top:0;font-size:100px;visibility:hidden}
   .result{font-weight:800;letter-spacing:.18em;margin-top:.3em;padding-left:.18em}
-  .label{position:absolute;left:50%;transform:translateX(-50%);background:var(--blue);
+  .label{position:absolute;left:50%;transform:translateX(-50%);background:var(--court);
     color:rgba(255,255,255,.72);font-size:clamp(9px,3.2vmin,14px);font-weight:700;letter-spacing:.18em;
     padding:.3em .3em .3em .48em;line-height:1;pointer-events:none}
   .label.top{top:calc(env(safe-area-inset-top) + 2.5vmin)}
@@ -105,27 +121,61 @@
 <body>
 
 <!-- ======================= HOME ======================= -->
-<section id="home" class="screen">
-  <div class="home-inner">
-    <h1 class="title"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pb"/></svg>Pickleball</h1>
-
-    <div class="seg" data-key="type" role="group" aria-label="Game type">
+<section id="home" class="screen menu">
+  <div class="panel">
+    <div class="seg" data-key="type" role="group" aria-label="Singles or doubles">
       <button type="button" data-val="singles">Singles</button>
-      <button type="button" data-val="doubles" class="on">Doubles</button>
+      <button type="button" data-val="doubles">Doubles</button>
     </div>
 
-    <div class="seg" data-key="scoring" role="group" aria-label="Scoring">
-      <button type="button" data-val="regular" class="on">Regular</button>
+    <div class="seg" data-key="scoring" role="group" aria-label="Scoring type">
+      <button type="button" data-val="regular">Regular</button>
       <button type="button" data-val="rally">Rally</button>
     </div>
 
-    <div class="caption" id="serveCap">Serving</div>
-    <div class="seg" data-key="serve" role="group" aria-labelledby="serveCap">
-      <button type="button" data-val="you" class="on">You</button>
-      <button type="button" data-val="them">Them</button>
+    <div class="seg" data-key="points" role="group" aria-label="Game to">
+      <button type="button" data-val="11">11</button>
+      <button type="button" data-val="15">15</button>
+      <button type="button" data-val="21">21</button>
     </div>
 
-    <button type="button" id="startBtn" class="start">Start Game</button>
+    <div class="seg" data-key="serve" role="group" aria-label="First serve">
+      <button type="button" data-val="you"><svg class="mini" viewBox="0 0 24 24" aria-hidden="true"><use href="#pb"/></svg>You</button>
+      <button type="button" data-val="them"><svg class="mini" viewBox="0 0 24 24" aria-hidden="true"><use href="#pb"/></svg>Them</button>
+    </div>
+
+    <div class="start-row">
+      <button type="button" id="gearBtn" class="gear" aria-label="Settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#gearIcon"/></svg>
+      </button>
+      <button type="button" id="startBtn" class="start">Start Game</button>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== SETTINGS ===================== -->
+<section id="settings" class="screen menu" hidden>
+  <div class="panel">
+    <div class="caption" id="capScreen">Screen</div>
+    <div class="seg" data-key="screen" role="group" aria-labelledby="capScreen">
+      <button type="button" data-val="auto">Auto Off</button>
+      <button type="button" data-val="on">Always On</button>
+    </div>
+
+    <div class="caption" id="capCourt">Court</div>
+    <div class="seg" data-key="court" role="group" aria-labelledby="capCourt">
+      <button type="button" data-val="blue" aria-label="Blue"><span class="dot" style="background:#1F5AA6"></span><span class="sw-text">Blue</span></button>
+      <button type="button" data-val="green" aria-label="Green"><span class="dot" style="background:#2F7A45"></span><span class="sw-text">Green</span></button>
+    </div>
+
+    <div class="caption" id="capKitchen">Kitchen</div>
+    <div class="seg" data-key="kitchen" role="group" aria-labelledby="capKitchen">
+      <button type="button" data-val="red" aria-label="Red"><span class="dot" style="background:#B8322C"></span><span class="sw-text">Red</span></button>
+      <button type="button" data-val="blue" aria-label="Blue"><span class="dot" style="background:#0F2F5E"></span><span class="sw-text">Blue</span></button>
+      <button type="button" data-val="purple" aria-label="Purple"><span class="dot" style="background:#6B3FA0"></span><span class="sw-text">Purple</span></button>
+    </div>
+
+    <button type="button" id="doneBtn" class="done">Done</button>
   </div>
 </section>
 
@@ -145,7 +195,7 @@
 
 <span id="measure"></span>
 
-<!-- pickleball graphic -->
+<!-- graphics -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
     <g id="pb">
@@ -161,6 +211,21 @@
         <circle cx="19.95" cy="7.4" r="1.1"/><circle cx="4.05" cy="7.4" r="1.1"/>
       </g>
     </g>
+    <mask id="gearHole">
+      <rect width="24" height="24" fill="#fff"/>
+      <circle cx="12" cy="12" r="3.3" fill="#000"/>
+    </mask>
+    <g id="gearIcon" fill="currentColor" mask="url(#gearHole)">
+      <circle cx="12" cy="12" r="7.2"/>
+      <rect x="10.2" y="1.3" width="3.6" height="5" rx=".9"/>
+      <rect x="10.2" y="1.3" width="3.6" height="5" rx=".9" transform="rotate(45 12 12)"/>
+      <rect x="10.2" y="1.3" width="3.6" height="5" rx=".9" transform="rotate(90 12 12)"/>
+      <rect x="10.2" y="1.3" width="3.6" height="5" rx=".9" transform="rotate(135 12 12)"/>
+      <rect x="10.2" y="1.3" width="3.6" height="5" rx=".9" transform="rotate(180 12 12)"/>
+      <rect x="10.2" y="1.3" width="3.6" height="5" rx=".9" transform="rotate(225 12 12)"/>
+      <rect x="10.2" y="1.3" width="3.6" height="5" rx=".9" transform="rotate(270 12 12)"/>
+      <rect x="10.2" y="1.3" width="3.6" height="5" rx=".9" transform="rotate(315 12 12)"/>
+    </g>
   </defs>
 </svg>
 
@@ -168,32 +233,76 @@
 (() => {
   'use strict';
 
-  /* ---------- Rules (change game length here) ---------- */
-  const RULES = {
-    regularTo: 11,   // side-out scoring: game to 11
-    rallyTo:   15,   // rally scoring: game to 15 (USA Pickleball provisional format)
-    winBy:     2
+  const WIN_BY = 2;
+  const DOUBLE_TAP_MS = 300;            // two taps inside this window = undo
+  const STORE_KEY = 'whats-the-score:settings';
+  const COLORS = {
+    court:   { blue: ['#1F5AA6', '#16467F'], green: ['#2F7A45', '#1F5A31'] },
+    kitchen: { red: '#B8322C', blue: '#0F2F5E', purple: '#6B3FA0' }
   };
-  const DOUBLE_TAP_MS = 300;   // two taps inside this window = undo
+  const DEFAULTS = {
+    type: 'doubles', scoring: 'regular', points: '11', serve: 'you',   // Home
+    screen: 'auto', court: 'blue', kitchen: 'red'                     // Settings
+  };
 
   /* ---------- Elements ---------- */
   const $ = id => document.getElementById(id);
-  const homeEl = $('home'), gameEl = $('game'), kitchenEl = gameEl.querySelector('.kitchen');
+  const homeEl = $('home'), settingsEl = $('settings'), gameEl = $('game');
+  const kitchenEl = gameEl.querySelector('.kitchen');
   const scoreEl = $('score'), resultEl = $('result'), ballsEl = $('balls');
   const homeBtn = $('homeBtn'), measureEl = $('measure');
   const lblTop = $('lblTop'), lblBottom = $('lblBottom');
   const BALL_SVG = '<svg viewBox="0 0 24 24"><use href="#pb"/></svg>';
 
-  /* ---------- Settings (Home screen) ---------- */
-  const settings = { type: 'doubles', scoring: 'regular', serve: 'you' };
-  document.querySelectorAll('.seg').forEach(seg => {
+  /* ---------- Settings: load, save, apply ---------- */
+  const segs = [...document.querySelectorAll('.seg[data-key]')];
+  const allowed = key => [...document.querySelectorAll(`.seg[data-key="${key}"] button`)].map(b => b.dataset.val);
+
+  const settings = { ...DEFAULTS };
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
+    for (const k of Object.keys(DEFAULTS)) {
+      if (saved && allowed(k).includes(saved[k])) settings[k] = saved[k];
+    }
+  } catch (e) { /* storage unavailable: use defaults */ }
+
+  function save() {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(settings)); } catch (e) {}
+  }
+
+  function syncSegs() {
+    segs.forEach(seg => {
+      const v = settings[seg.dataset.key];
+      seg.querySelectorAll('button').forEach(b => {
+        const on = b.dataset.val === v;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-pressed', on);
+      });
+    });
+  }
+
+  function applyColors() {
+    const root = document.documentElement.style;
+    const [court, courtDark] = COLORS.court[settings.court];
+    root.setProperty('--court', court);
+    root.setProperty('--court-dark', courtDark);
+    root.setProperty('--kitchen', COLORS.kitchen[settings.kitchen]);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', court);
+  }
+
+  segs.forEach(seg => {
     seg.addEventListener('click', e => {
       const b = e.target.closest('button');
       if (!b) return;
       settings[seg.dataset.key] = b.dataset.val;
-      seg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+      syncSegs();
+      applyColors();
+      save();
     });
   });
+  syncSegs();
+  applyColors();
 
   /* ---------- Game state ----------
      score:     points for 'you' (bottom court) and 'them' (top court)
@@ -205,16 +314,16 @@
   const other = t => (t === 'you' ? 'them' : 'you');
   const flip = c => (c === 'right' ? 'left' : 'right');
   const usesServerNum = () => st.type === 'doubles' && st.scoring === 'regular';
-  const target = () => (st.scoring === 'rally' ? RULES.rallyTo : RULES.regularTo);
   const wouldWin = team => {
     const a = st.score[team] + 1, b = st.score[other(team)];
-    return a >= target() && a - b >= RULES.winBy;
+    return a >= st.points && a - b >= WIN_BY;
   };
 
   function newGame() {
     st = {
       type: settings.type,
       scoring: settings.scoring,
+      points: Number(settings.points),
       score: { you: 0, them: 0 },
       serving: settings.serve,
       serverNum: settings.type === 'doubles' && settings.scoring === 'regular' ? 2 : 1, // game opens 0-0-2
@@ -359,23 +468,28 @@
   function buzz(p) { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} }
 
   /* ---------- Screen switching ---------- */
+  function show(el) {
+    [homeEl, settingsEl, gameEl].forEach(s => { s.hidden = s !== el; });
+  }
+
   $('startBtn').addEventListener('click', () => {
     newGame();
-    homeEl.hidden = true;
-    gameEl.hidden = false;
+    show(gameEl);
     lastTpl = lastKey = '';
     render(false);
-    keepAwake();
+    if (settings.screen === 'on') keepAwake();
   });
+
+  $('gearBtn').addEventListener('click', () => show(settingsEl));
+  $('doneBtn').addEventListener('click', () => show(homeEl));
 
   function goHome() {
     clearTap();
-    gameEl.hidden = true;
-    homeEl.hidden = false;
+    show(homeEl);
     releaseAwake();
   }
 
-  /* ---------- Keep the screen on during a game (where supported) ---------- */
+  /* ---------- "Always On" screen during a game (Settings; off by default) ---------- */
   let wakeLock = null;
   async function keepAwake() {
     try {
@@ -387,11 +501,11 @@
   }
   function releaseAwake() { try { wakeLock && wakeLock.release(); } catch (e) {} wakeLock = null; }
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && !gameEl.hidden) keepAwake();
+    if (document.visibilityState === 'visible' && !gameEl.hidden && settings.screen === 'on') keepAwake();
   });
 
   // Hook for automated testing only
-  window.__pb = { get state() { return st; }, rally, undo, settings };
+  window.__pb = { get state() { return st; }, rally, undo, settings, get wakeLock() { return wakeLock; } };
 })();
 </script>
 </body>
