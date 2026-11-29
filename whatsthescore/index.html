@@ -1,1 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1F5AA6">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Pickleball Score</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='11' fill='%23E4EF3B' stroke='%23A8B320'/%3E%3Cg fill='%239AA51C'%3E%3Ccircle cx='12' cy='12' r='1.6'/%3E%3Ccircle cx='17.5' cy='12' r='1.5'/%3E%3Ccircle cx='6.5' cy='12' r='1.5'/%3E%3Ccircle cx='14.75' cy='16.76' r='1.5'/%3E%3Ccircle cx='9.25' cy='16.76' r='1.5'/%3E%3Ccircle cx='14.75' cy='7.24' r='1.5'/%3E%3Ccircle cx='9.25' cy='7.24' r='1.5'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+  :root{
+    --blue:#1F5AA6;        /* court blue */
+    --blue-dark:#16467F;
+    --red:#B8322C;         /* kitchen red */
+    --line:#FFFFFF;
+    --grey:#7F868E;        /* Home button */
+    --green:#2E9E4F;       /* Start Game */
+    --kh:31.82%;           /* kitchen height: 14 ft of a 44 ft court */
+    --lw:max(2px, .55vmin);/* line width */
+    --u:min(1vmin, 4.4px); /* Home screen sizing unit */
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:var(--blue);color:#fff;
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    overscroll-behavior:none;-webkit-text-size-adjust:100%}
+  body{position:fixed;inset:0;overflow:hidden;
+    user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+  button{font:inherit;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+  .screen{position:absolute;inset:0}
+  [hidden]{display:none!important}
 
+  /* ---------- Home ---------- */
+  #home{display:flex;overflow-y:auto;
+    padding:calc(env(safe-area-inset-top) + 4vmin) 4vmin calc(env(safe-area-inset-bottom) + 4vmin)}
+  .home-inner{margin:auto;width:min(88vw,360px);display:flex;flex-direction:column;align-items:stretch;gap:calc(var(--u)*3)}
+  .title{display:flex;align-items:center;justify-content:center;gap:.35em;
+    font-size:calc(var(--u)*9);font-weight:800;letter-spacing:.01em;margin-bottom:calc(var(--u)*3)}
+  .title svg{width:1em;height:1em}
+  .seg{display:flex;height:calc(var(--u)*15);border:var(--lw) solid #fff;border-radius:999px;
+    padding:calc(var(--u)*.8);gap:calc(var(--u)*.8)}
+  .seg button{flex:1;min-width:0;border:0;border-radius:999px;background:transparent;color:#fff;
+    font-size:calc(var(--u)*6);font-weight:700;cursor:pointer;white-space:nowrap}
+  .seg button.on{background:#fff;color:var(--blue-dark)}
+  .caption{text-align:center;font-size:calc(var(--u)*4.2);font-weight:700;letter-spacing:.16em;
+    text-transform:uppercase;opacity:.8;margin-bottom:calc(var(--u)*-1.5)}
+  .start{height:calc(var(--u)*16);margin-top:calc(var(--u)*2);border:0;border-radius:999px;
+    background:var(--green);color:#fff;font-size:calc(var(--u)*6.5);font-weight:800;cursor:pointer;
+    box-shadow:0 calc(var(--u)*.9) 0 rgba(0,0,0,.25)}
+  .start:active{transform:translateY(calc(var(--u)*.6));box-shadow:0 calc(var(--u)*.3) 0 rgba(0,0,0,.25)}
+  /* round / square watch: keep everything inside the inscribed circle */
+  .round .home-inner{width:68vmin;gap:calc(var(--u)*2)}
+  .round .seg{height:calc(var(--u)*13)}
+  .round .title{display:none}
+  .round .start{width:58vmin;height:calc(var(--u)*15);align-self:center}
+  @media (max-height:340px){ .title{display:none} }
+
+  /* ---------- Game ---------- */
+  #game{background:var(--blue);touch-action:manipulation;cursor:pointer;overflow:hidden}
+  .kitchen{position:absolute;left:0;right:0;top:calc((100% - var(--kh)) / 2);height:var(--kh);
+    background:var(--red);border-top:var(--lw) solid var(--line);border-bottom:var(--lw) solid var(--line);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}
+  .cline{position:absolute;left:50%;width:var(--lw);transform:translateX(-50%);background:var(--line);
+    height:calc((100% - var(--kh)) / 2);pointer-events:none}
+  .cline.top{top:0}
+  .cline.bottom{bottom:0}
+  .score,#measure{font-weight:800;font-variant-numeric:tabular-nums;line-height:1;white-space:nowrap}
+  .score{color:#fff;text-shadow:0 .04em 0 rgba(0,0,0,.18)}
+  .score.bump{animation:bump .22s ease-out}
+  @keyframes bump{from{transform:scale(1.1)}to{transform:scale(1)}}
+  #measure{position:absolute;left:-9999px;top:0;font-size:100px;visibility:hidden}
+  .result{font-weight:800;letter-spacing:.18em;margin-top:.3em;padding-left:.18em}
+  .label{position:absolute;left:50%;transform:translateX(-50%);background:var(--blue);
+    color:rgba(255,255,255,.72);font-size:clamp(9px,3.2vmin,14px);font-weight:700;letter-spacing:.18em;
+    padding:.3em .3em .3em .48em;line-height:1;pointer-events:none}
+  .label.top{top:calc(env(safe-area-inset-top) + 2.5vmin)}
+  .label.bottom{bottom:calc(env(safe-area-inset-bottom) + 2.5vmin)}
+  .round .label.top{top:7%}
+  .round .label.bottom{bottom:7%}
+
+  .balls{--ball:clamp(18px,8vmin,46px);--m:clamp(12px,4.5vmin,28px);position:absolute;display:flex;gap:calc(var(--ball)*.22);pointer-events:none}
+  .balls svg{display:block;width:var(--ball);height:var(--ball);filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.45))}
+  .balls[data-pos^="t"]{top:calc(var(--m) + env(safe-area-inset-top))}
+  .balls[data-pos^="b"]{bottom:calc(var(--m) + env(safe-area-inset-bottom))}
+  .balls[data-pos$="l"]{left:calc(var(--m) + env(safe-area-inset-left))}
+  .balls[data-pos$="r"]{right:calc(var(--m) + env(safe-area-inset-right))}
+  /* round: pull the "corner" in along the diagonal so it stays on-screen */
+  .round .balls{--ball:9vmin;top:auto;bottom:auto;left:auto;right:auto;transform:translate(-50%,-50%)}
+  .round .balls[data-pos^="t"]{top:20%}
+  .round .balls[data-pos^="b"]{top:80%}
+  .round .balls[data-pos$="l"]{left:30%}
+  .round .balls[data-pos$="r"]{left:70%}
+
+  .home-btn{position:absolute;left:50%;top:calc(75% + var(--kh) / 4);transform:translate(-50%,-50%);
+    border:0;border-radius:999px;background:var(--grey);color:#fff;font-weight:800;
+    font-size:clamp(12px,5.5vmin,22px);padding:.6em 1.7em;cursor:pointer;box-shadow:0 .15em 0 rgba(0,0,0,.28)}
+  .home-btn:active{transform:translate(-50%,calc(-50% + .1em));box-shadow:0 .05em 0 rgba(0,0,0,.28)}
+
+  .ripple{position:absolute;width:22vmin;height:22vmin;margin:-11vmin 0 0 -11vmin;border-radius:50%;
+    background:rgba(255,255,255,.33);pointer-events:none;animation:rip .42s ease-out forwards}
+  @keyframes rip{from{transform:scale(.2);opacity:1}to{transform:scale(1);opacity:0}}
+</style>
+</head>
+<body>
+
+<!-- ======================= HOME ======================= -->
+<section id="home" class="screen">
+  <div class="home-inner">
+    <h1 class="title"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pb"/></svg>Pickleball</h1>
+
+    <div class="seg" data-key="type" role="group" aria-label="Game type">
+      <button type="button" data-val="singles">Singles</button>
+      <button type="button" data-val="doubles" class="on">Doubles</button>
+    </div>
+
+    <div class="seg" data-key="scoring" role="group" aria-label="Scoring">
+      <button type="button" data-val="regular" class="on">Regular</button>
+      <button type="button" data-val="rally">Rally</button>
+    </div>
+
+    <div class="caption" id="serveCap">Serving</div>
+    <div class="seg" data-key="serve" role="group" aria-labelledby="serveCap">
+      <button type="button" data-val="you" class="on">You</button>
+      <button type="button" data-val="them">Them</button>
+    </div>
+
+    <button type="button" id="startBtn" class="start">Start Game</button>
+  </div>
+</section>
+
+<!-- ======================= GAME ======================= -->
+<section id="game" class="screen" hidden>
+  <div class="cline top"></div>
+  <div class="cline bottom"></div>
+  <div class="kitchen">
+    <div class="score" id="score" aria-live="polite"></div>
+    <div class="result" id="result"></div>
+  </div>
+  <div class="label top" id="lblTop">THEM</div>
+  <div class="label bottom" id="lblBottom">YOU</div>
+  <div class="balls" id="balls" data-pos="br"></div>
+  <button type="button" id="homeBtn" class="home-btn" hidden>Home</button>
+</section>
+
+<span id="measure"></span>
+
+<!-- pickleball graphic -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <g id="pb">
+      <circle cx="12" cy="12" r="11" fill="#E4EF3B" stroke="#A8B320" stroke-width="1"/>
+      <circle cx="9" cy="8" r="6" fill="#fff" opacity=".18"/>
+      <g fill="#9AA51C">
+        <circle cx="12" cy="12" r="1.6"/>
+        <circle cx="17.5" cy="12" r="1.45"/><circle cx="6.5" cy="12" r="1.45"/>
+        <circle cx="14.75" cy="16.76" r="1.45"/><circle cx="9.25" cy="16.76" r="1.45"/>
+        <circle cx="14.75" cy="7.24" r="1.45"/><circle cx="9.25" cy="7.24" r="1.45"/>
+        <circle cx="12" cy="21.2" r="1.1"/><circle cx="12" cy="2.8" r="1.1"/>
+        <circle cx="19.95" cy="16.6" r="1.1"/><circle cx="4.05" cy="16.6" r="1.1"/>
+        <circle cx="19.95" cy="7.4" r="1.1"/><circle cx="4.05" cy="7.4" r="1.1"/>
+      </g>
+    </g>
+  </defs>
+</svg>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ---------- Rules (change game length here) ---------- */
+  const RULES = {
+    regularTo: 11,   // side-out scoring: game to 11
+    rallyTo:   15,   // rally scoring: game to 15 (USA Pickleball provisional format)
+    winBy:     2
+  };
+  const DOUBLE_TAP_MS = 300;   // two taps inside this window = undo
+
+  /* ---------- Elements ---------- */
+  const $ = id => document.getElementById(id);
+  const homeEl = $('home'), gameEl = $('game'), kitchenEl = gameEl.querySelector('.kitchen');
+  const scoreEl = $('score'), resultEl = $('result'), ballsEl = $('balls');
+  const homeBtn = $('homeBtn'), measureEl = $('measure');
+  const lblTop = $('lblTop'), lblBottom = $('lblBottom');
+  const BALL_SVG = '<svg viewBox="0 0 24 24"><use href="#pb"/></svg>';
+
+  /* ---------- Settings (Home screen) ---------- */
+  const settings = { type: 'doubles', scoring: 'regular', serve: 'you' };
+  document.querySelectorAll('.seg').forEach(seg => {
+    seg.addEventListener('click', e => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      settings[seg.dataset.key] = b.dataset.val;
+      seg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+    });
+  });
+
+  /* ---------- Game state ----------
+     score:     points for 'you' (bottom court) and 'them' (top court)
+     serving:   team currently serving
+     serverNum: 1 or 2 (doubles, regular scoring only)
+     court:     'right' | 'left' — the server's service court, from the server's point of view */
+  let st = null;
+  let history = [];
+  const other = t => (t === 'you' ? 'them' : 'you');
+  const flip = c => (c === 'right' ? 'left' : 'right');
+  const usesServerNum = () => st.type === 'doubles' && st.scoring === 'regular';
+  const target = () => (st.scoring === 'rally' ? RULES.rallyTo : RULES.regularTo);
+  const wouldWin = team => {
+    const a = st.score[team] + 1, b = st.score[other(team)];
+    return a >= target() && a - b >= RULES.winBy;
+  };
+
+  function newGame() {
+    st = {
+      type: settings.type,
+      scoring: settings.scoring,
+      score: { you: 0, them: 0 },
+      serving: settings.serve,
+      serverNum: settings.type === 'doubles' && settings.scoring === 'regular' ? 2 : 1, // game opens 0-0-2
+      court: 'right',
+      over: false
+    };
+    history = [];
+  }
+
+  function sideOut() {
+    st.serving = other(st.serving);
+    st.serverNum = 1;
+    // Singles: serve from the court matching the server's score (even = right).
+    // Doubles: the serve after a side out always starts from the right court.
+    st.court = st.type === 'singles' ? (st.score[st.serving] % 2 === 0 ? 'right' : 'left') : 'right';
+  }
+
+  function rally(winner) {
+    if (!st || st.over) return;
+    history.push(JSON.parse(JSON.stringify(st)));
+    const srv = st.serving;
+
+    if (winner === srv) {
+      // Serving side wins the rally: point, and the server moves to the other court.
+      const wins = wouldWin(srv);
+      st.score[srv]++;
+      if (wins) st.over = true;
+      else st.court = flip(st.court);
+    } else if (st.scoring === 'rally') {
+      // Rally scoring: receiver earns a point and the serve —
+      // except the game-winning point must be won on serve (then it's a side out, no point).
+      if (!wouldWin(winner)) st.score[winner]++;
+      sideOut();
+    } else if (st.type === 'doubles' && st.serverNum === 1) {
+      // Regular doubles: first server loses -> partner (server 2) serves from their own court.
+      st.serverNum = 2;
+      st.court = flip(st.court);
+    } else {
+      sideOut();
+    }
+    render(true);
+  }
+
+  function undo() {
+    if (history.length) { st = history.pop(); render(true); }
+    else goHome();                       // undo past the start of the game
+  }
+
+  /* ---------- Rendering ---------- */
+  let lastTpl = '', lastKey = '';
+  function render(bump) {
+    const srv = st.serving, rcv = other(srv);
+    const parts = [st.score[srv], st.score[rcv]];          // always in calling order
+    if (!st.over && usesServerNum()) parts.push(st.serverNum);
+    scoreEl.textContent = parts.join('–');
+
+    resultEl.textContent = st.over ? (srv === 'you' ? 'YOU WIN' : 'THEY WIN') : '';
+    resultEl.hidden = !st.over;
+    homeBtn.hidden = !st.over;
+    lblTop.hidden = lblBottom.hidden = st.over;
+
+    if (st.over) {
+      ballsEl.hidden = true;
+    } else {
+      // Bottom team (You) faces up: their right court is screen-right.
+      // Top team (Them) faces down: their right court is screen-left.
+      const vert = srv === 'you' ? 'b' : 't';
+      const screenRight = srv === 'you' ? st.court === 'right' : st.court === 'left';
+      const n = usesServerNum() ? st.serverNum : 1;
+      ballsEl.dataset.pos = vert + (screenRight ? 'r' : 'l');
+      ballsEl.innerHTML = BALL_SVG.repeat(n);
+      ballsEl.hidden = false;
+    }
+
+    const tpl = (!st.over && usesServerNum()) ? '88–88–8' : '88–88';
+    const key = tpl + (st.over ? '|over' : '');
+    if (key !== lastKey) { lastKey = key; fitScore(tpl); }
+    if (bump) { scoreEl.classList.remove('bump'); void scoreEl.offsetWidth; scoreEl.classList.add('bump'); }
+  }
+
+  // Size the score to the widest score it could show, so it doesn't jump as points add up.
+  function fitScore(tpl) {
+    lastTpl = tpl || lastTpl;
+    if (!lastTpl || gameEl.hidden) return;
+    measureEl.textContent = lastTpl;
+    const w100 = measureEl.getBoundingClientRect().width || 1;   // width at 100px
+    const kh = kitchenEl.getBoundingClientRect().height;
+    const round = document.documentElement.classList.contains('round');
+    const availW = window.innerWidth * (round ? 0.78 : 0.86);
+    const availH = kh * (st && st.over ? 0.5 : 0.68);
+    const fs = Math.max(12, Math.min(availW * 100 / w100, availH));
+    scoreEl.style.fontSize = fs.toFixed(1) + 'px';
+    resultEl.style.fontSize = Math.max(9, fs * 0.26).toFixed(1) + 'px';
+  }
+
+  /* ---------- Screen shape ---------- */
+  function detectShape() {
+    const w = window.innerWidth, h = window.innerHeight;
+    let round = false;
+    try { round = window.matchMedia('(shape: round)').matches; } catch (e) {}
+    // Small, near-square viewport = smartwatch; lay out for a round face (also safe on square ones).
+    if (!round) round = Math.max(w, h) / Math.min(w, h) < 1.2 && Math.max(w, h) <= 600;
+    document.documentElement.classList.toggle('round', round);
+  }
+  detectShape();
+  window.addEventListener('resize', () => { detectShape(); fitScore(); });
+
+  /* ---------- Taps ---------- */
+  let tapTimer = null;
+  function clearTap() { if (tapTimer) { clearTimeout(tapTimer); tapTimer = null; } }
+
+  gameEl.addEventListener('click', e => {
+    if (e.target.closest('#homeBtn')) return;
+    const r = gameEl.getBoundingClientRect();
+    const side = (e.clientY - r.top) < r.height / 2 ? 'them' : 'you';
+    ripple(e.clientX - r.left, e.clientY - r.top);
+
+    if (tapTimer) {                      // second tap inside the window -> undo
+      clearTap();
+      buzz([15, 40, 15]);
+      undo();
+      return;
+    }
+    tapTimer = setTimeout(() => {        // single tap -> rally won by the tapped side
+      tapTimer = null;
+      if (st && !st.over) { buzz(25); rally(side); }
+    }, DOUBLE_TAP_MS);
+  });
+
+  homeBtn.addEventListener('click', e => { e.stopPropagation(); goHome(); });
+
+  function ripple(x, y) {
+    const d = document.createElement('div');
+    d.className = 'ripple';
+    d.style.left = x + 'px';
+    d.style.top = y + 'px';
+    gameEl.appendChild(d);
+    d.addEventListener('animationend', () => d.remove());
+    setTimeout(() => d.remove(), 800);
+  }
+
+  function buzz(p) { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} }
+
+  /* ---------- Screen switching ---------- */
+  $('startBtn').addEventListener('click', () => {
+    newGame();
+    homeEl.hidden = true;
+    gameEl.hidden = false;
+    lastTpl = lastKey = '';
+    render(false);
+    keepAwake();
+  });
+
+  function goHome() {
+    clearTap();
+    gameEl.hidden = true;
+    homeEl.hidden = false;
+    releaseAwake();
+  }
+
+  /* ---------- Keep the screen on during a game (where supported) ---------- */
+  let wakeLock = null;
+  async function keepAwake() {
+    try {
+      if ('wakeLock' in navigator && !wakeLock) {
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener('release', () => { wakeLock = null; });
+      }
+    } catch (e) { wakeLock = null; }
+  }
+  function releaseAwake() { try { wakeLock && wakeLock.release(); } catch (e) {} wakeLock = null; }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && !gameEl.hidden) keepAwake();
+  });
+
+  // Hook for automated testing only
+  window.__pb = { get state() { return st; }, rally, undo, settings };
+})();
+</script>
+</body>
+</html>
