@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="disabled-adaptations" content="watch"><!-- Apple Watch: use the real screen size instead of a shrunken 320px phone layout -->
 <title>What's the Score</title>
 <meta name="application-name" content="What's the Score">
 <meta name="apple-mobile-web-app-title" content="What's the Score">
@@ -59,7 +60,25 @@
     font-size:calc(var(--u)*6.5);font-weight:800;cursor:pointer;box-shadow:0 calc(var(--u)*.9) 0 rgba(0,0,0,.25)}
   .start{flex:1;background:var(--green)}
   .done{background:var(--grey);margin-top:calc(var(--u)*2)}
-  .start:active,.done:active{transform:translateY(calc(var(--u)*.6));box-shadow:0 calc(var(--u)*.3) 0 rgba(0,0,0,.25)}
+  .start:active,.done:active,.yn button:active{transform:translateY(calc(var(--u)*.6));box-shadow:0 calc(var(--u)*.3) 0 rgba(0,0,0,.25)}
+
+  /* Resume prompt */
+  #resume .panel{align-items:center;text-align:center;gap:calc(var(--u)*3.5)}
+  .ask{font-size:calc(var(--u)*7);font-weight:800}
+  .resume-score{background:var(--kitchen);border:var(--lw) solid #fff;border-radius:calc(var(--u)*3);
+    padding:.1em .45em .12em;font-size:calc(var(--u)*14);font-weight:800;line-height:1.1;
+    font-variant-numeric:tabular-nums;white-space:nowrap}
+  .resume-sub{font-size:calc(var(--u)*4.8);font-weight:600;opacity:.85;margin-top:calc(var(--u)*-1.5)}
+  .yn{display:flex;gap:calc(var(--u)*3);width:100%;margin-top:calc(var(--u)*1)}
+  .yn button{flex:1;height:calc(var(--u)*15);border:0;border-radius:999px;color:#fff;
+    font-size:calc(var(--u)*6.5);font-weight:800;cursor:pointer;box-shadow:0 calc(var(--u)*.9) 0 rgba(0,0,0,.25)}
+  .yn .no{background:var(--grey)}
+  .yn .yes{background:var(--green)}
+  .round #resume .panel{gap:calc(var(--u)*2.5)}
+  .round .ask{font-size:calc(var(--u)*6.2)}
+  .round .resume-score{font-size:calc(var(--u)*12)}
+  .round .yn{width:58vmin}
+  .round .yn button{height:calc(var(--u)*13)}
 
   /* round / square watch: keep everything inside the inscribed circle */
   .round .panel{width:68vmin;gap:calc(var(--u)*2)}
@@ -179,6 +198,19 @@
   </div>
 </section>
 
+<!-- =================== RESUME PROMPT =================== -->
+<section id="resume" class="screen menu" hidden>
+  <div class="panel">
+    <div class="ask" id="askLbl">Resume game?</div>
+    <div class="resume-score" id="resumeScore"></div>
+    <div class="resume-sub" id="resumeSub"></div>
+    <div class="yn" role="group" aria-labelledby="askLbl">
+      <button type="button" id="noBtn" class="no">No</button>
+      <button type="button" id="yesBtn" class="yes">Yes</button>
+    </div>
+  </div>
+</section>
+
 <!-- ======================= GAME ======================= -->
 <section id="game" class="screen" hidden>
   <div class="cline top"></div>
@@ -236,6 +268,7 @@
   const WIN_BY = 2;
   const DOUBLE_TAP_MS = 300;            // two taps inside this window = undo
   const STORE_KEY = 'whats-the-score:settings';
+  const GAME_KEY = 'whats-the-score:game';         // game in progress (cleared when you go Home)
   const COLORS = {
     court:   { blue: ['#1F5AA6', '#16467F'], green: ['#2F7A45', '#1F5A31'] },
     kitchen: { red: '#B8322C', blue: '#0F2F5E', purple: '#6B3FA0' }
@@ -247,7 +280,7 @@
 
   /* ---------- Elements ---------- */
   const $ = id => document.getElementById(id);
-  const homeEl = $('home'), settingsEl = $('settings'), gameEl = $('game');
+  const homeEl = $('home'), settingsEl = $('settings'), gameEl = $('game'), resumeEl = $('resume');
   const kitchenEl = gameEl.querySelector('.kitchen');
   const scoreEl = $('score'), resultEl = $('result'), ballsEl = $('balls');
   const homeBtn = $('homeBtn'), measureEl = $('measure');
@@ -364,21 +397,44 @@
     } else {
       sideOut();
     }
+    saveGame();
     render(true);
   }
 
   function undo() {
-    if (history.length) { st = history.pop(); render(true); }
-    else goHome();                       // undo past the start of the game
+    if (history.length) { st = history.pop(); saveGame(); render(true); }
+    else goHome();                       // undo past the start of the game: Home, no prompt
+  }
+
+  /* ---------- Saving the game in progress ---------- */
+  function saveGame() {
+    try { localStorage.setItem(GAME_KEY, JSON.stringify({ st, history })); } catch (e) {}
+  }
+  function clearGame() {
+    try { localStorage.removeItem(GAME_KEY); } catch (e) {}
+  }
+  function loadGame() {
+    try {
+      const g = JSON.parse(localStorage.getItem(GAME_KEY) || 'null');
+      const ok = g && g.st && g.st.score && typeof g.st.score.you === 'number' &&
+                 typeof g.st.score.them === 'number' && (g.st.serving === 'you' || g.st.serving === 'them') &&
+                 g.st.points && Array.isArray(g.history);
+      return ok ? g : null;
+    } catch (e) { return null; }
+  }
+
+  // Score in calling order: server's score, receiver's score, (server number in regular doubles)
+  function callText(s) {
+    const parts = [s.score[s.serving], s.score[other(s.serving)]];
+    if (!s.over && s.type === 'doubles' && s.scoring === 'regular') parts.push(s.serverNum);
+    return parts.join('–');
   }
 
   /* ---------- Rendering ---------- */
   let lastTpl = '', lastKey = '';
   function render(bump) {
-    const srv = st.serving, rcv = other(srv);
-    const parts = [st.score[srv], st.score[rcv]];          // always in calling order
-    if (!st.over && usesServerNum()) parts.push(st.serverNum);
-    scoreEl.textContent = parts.join('–');
+    const srv = st.serving;
+    scoreEl.textContent = callText(st);
 
     resultEl.textContent = st.over ? (srv === 'you' ? 'YOU WIN' : 'THEY WIN') : '';
     resultEl.hidden = !st.over;
@@ -469,15 +525,20 @@
 
   /* ---------- Screen switching ---------- */
   function show(el) {
-    [homeEl, settingsEl, gameEl].forEach(s => { s.hidden = s !== el; });
+    [homeEl, settingsEl, gameEl, resumeEl].forEach(s => { s.hidden = s !== el; });
   }
 
-  $('startBtn').addEventListener('click', () => {
-    newGame();
+  function enterGame() {
     show(gameEl);
     lastTpl = lastKey = '';
     render(false);
     if (settings.screen === 'on') keepAwake();
+  }
+
+  $('startBtn').addEventListener('click', () => {
+    newGame();
+    saveGame();
+    enterGame();
   });
 
   $('gearBtn').addEventListener('click', () => show(settingsEl));
@@ -485,8 +546,28 @@
 
   function goHome() {
     clearTap();
+    clearGame();
     show(homeEl);
     releaseAwake();
+  }
+
+  /* ---------- On open: offer to resume an unfinished game ---------- */
+  const saved = loadGame();
+  if (saved && !saved.st.over) {
+    $('resumeScore').textContent = callText(saved.st);
+    $('resumeSub').textContent = saved.st.serving === 'you' ? "You're serving" : "They're serving";
+    show(resumeEl);
+    $('yesBtn').addEventListener('click', () => {
+      st = saved.st;
+      history = saved.history;
+      enterGame();
+    });
+    $('noBtn').addEventListener('click', () => {
+      clearGame();
+      show(homeEl);
+    });
+  } else if (saved) {
+    clearGame();                         // finished game left behind: nothing to resume
   }
 
   /* ---------- "Always On" screen during a game (Settings; off by default) ---------- */
