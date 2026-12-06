@@ -88,6 +88,7 @@
   .round .gear{width:calc(var(--u)*14);height:calc(var(--u)*14)}
   .round .start{height:calc(var(--u)*14)}
   .round .done{width:48vmin;height:calc(var(--u)*13);align-self:center;margin-top:calc(var(--u)*1)}
+  .round #settings{padding-top:15vmin;padding-bottom:15vmin}  /* taller than the face: scrolls */
   .round .sw-text{display:none}               /* color swatches only on round faces */
   .round .seg .dot{width:1.35em;height:1.35em}
 
@@ -181,6 +182,12 @@
       <button type="button" data-val="on">Always On</button>
     </div>
 
+    <div class="caption" id="capLive">Live Scores</div>
+    <div class="seg" data-key="live" role="group" aria-labelledby="capLive">
+      <button type="button" data-val="off">Off</button>
+      <button type="button" data-val="on">On</button>
+    </div>
+
     <div class="caption" id="capCourt">Court</div>
     <div class="seg" data-key="court" role="group" aria-labelledby="capCourt">
       <button type="button" data-val="blue" aria-label="Blue"><span class="dot" style="background:#1F5AA6"></span><span class="sw-text">Blue</span></button>
@@ -269,13 +276,16 @@
   const DOUBLE_TAP_MS = 300;            // two taps inside this window = undo
   const STORE_KEY = 'whats-the-score:settings';
   const GAME_KEY = 'whats-the-score:game';         // game in progress (cleared when you go Home)
+  const DEVICE_KEY = 'whats-the-score:device';     // random id for this watch/phone (live scores)
+  // Live score relay (Cloudflare Worker). Change this if your Worker has a different address.
+  const LIVE_URL = (window.WTS_LIVE_URL || 'https://whatsthescore-live.jradio.workers.dev').replace(/\/$/, '');
   const COLORS = {
     court:   { blue: ['#1F5AA6', '#16467F'], green: ['#2F7A45', '#1F5A31'] },
     kitchen: { red: '#B8322C', blue: '#0F2F5E', purple: '#6B3FA0' }
   };
   const DEFAULTS = {
     type: 'doubles', scoring: 'regular', points: '11', serve: 'you',   // Home
-    screen: 'auto', court: 'blue', kitchen: 'red'                     // Settings
+    screen: 'auto', live: 'off', court: 'blue', kitchen: 'red'        // Settings
   };
 
   /* ---------- Elements ---------- */
@@ -354,6 +364,8 @@
 
   function newGame() {
     st = {
+      id: randId(),                      // identifies this game for live scores
+      started: Date.now(),
       type: settings.type,
       scoring: settings.scoring,
       points: Number(settings.points),
@@ -398,12 +410,71 @@
       sideOut();
     }
     saveGame();
+    pushLive(st, st.over ? 'final' : 'live');
     render(true);
   }
 
   function undo() {
-    if (history.length) { st = history.pop(); saveGame(); render(true); }
-    else goHome();                       // undo past the start of the game: Home, no prompt
+    if (history.length) {
+      st = history.pop();
+      saveGame();
+      pushLive(st, 'live');
+      render(true);
+    } else {                             // undo past the start of the game: Home, no prompt
+      pushLive(st, 'abandoned');
+      goHome();
+    }
+  }
+
+  /* ---------- Live scores (Settings: off by default) ---------- */
+  function randId(n = 12) {
+    const abc = 'abcdefghijklmnopqrstuvwxyz0123456789';
+    let out = '';
+    try { crypto.getRandomValues(new Uint8Array(n)).forEach(x => { out += abc[x % 36]; }); }
+    catch (e) { for (let i = 0; i < n; i++) out += abc[Math.floor(Math.random() * 36)]; }
+    return out;
+  }
+  const DEVICE_ID = (() => {
+    try {
+      let id = localStorage.getItem(DEVICE_KEY);
+      if (!/^[a-z0-9]{6,32}$/i.test(id || '')) { id = randId(); localStorage.setItem(DEVICE_KEY, id); }
+      return id;
+    } catch (e) { return randId(); }
+  })();
+
+  let liveSeq = 0, liveQueue = null, liveBusy = false, liveRetry = null;
+  function pushLive(s, status) {
+    if (settings.live !== 'on' || !s || !s.id) return;
+    liveSeq = Math.max(liveSeq + 1, Date.now());
+    liveQueue = JSON.stringify({
+      device: DEVICE_ID, game: s.id, started: s.started, seq: liveSeq, status,
+      call: callText(s), type: s.type, scoring: s.scoring, points: s.points, serving: s.serving,
+      you: s.score.you, them: s.score.them, server: s.serverNum, winner: s.over ? s.serving : null
+    });
+    sendLive();
+  }
+  // Sends only the newest score; if the network is down, retries every few seconds.
+  async function sendLive() {
+    if (liveBusy || !liveQueue) return;
+    const body = liveQueue;
+    liveQueue = null;
+    liveBusy = true;
+    let done = false;
+    try {
+      const r = await fetch(LIVE_URL + '/push', {
+        method: 'POST', body, keepalive: true, cache: 'no-store',
+        headers: { 'Content-Type': 'text/plain' }      // simple request: no CORS preflight
+      });
+      done = r.ok || (r.status >= 400 && r.status < 500);  // don't retry what the server rejected
+    } catch (e) { /* offline */ }
+    liveBusy = false;
+    if (!done && !liveQueue) {
+      liveQueue = body;
+      clearTimeout(liveRetry);
+      liveRetry = setTimeout(sendLive, 4000);
+    } else if (liveQueue) {
+      sendLive();
+    }
   }
 
   /* ---------- Saving the game in progress ---------- */
@@ -538,6 +609,7 @@
   $('startBtn').addEventListener('click', () => {
     newGame();
     saveGame();
+    pushLive(st, 'live');
     enterGame();
   });
 
@@ -560,9 +632,13 @@
     $('yesBtn').addEventListener('click', () => {
       st = saved.st;
       history = saved.history;
+      if (!st.id) { st.id = randId(); st.started = Date.now(); }   // game saved by an older version
+      saveGame();
+      pushLive(st, 'live');
       enterGame();
     });
     $('noBtn').addEventListener('click', () => {
+      pushLive(saved.st, 'abandoned');
       clearGame();
       show(homeEl);
     });
