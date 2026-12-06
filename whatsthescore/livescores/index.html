@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>What's the Score – Live</title>
+<meta name="application-name" content="Live Scores">
+<meta name="apple-mobile-web-app-title" content="Live Scores">
+<meta name="description" content="Live pickleball scoreboards from What's the Score.">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#0B0F14">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='11' fill='%23E4EF3B' stroke='%23A8B320'/%3E%3Cg fill='%239AA51C'%3E%3Ccircle cx='12' cy='12' r='1.6'/%3E%3Ccircle cx='17.5' cy='12' r='1.5'/%3E%3Ccircle cx='6.5' cy='12' r='1.5'/%3E%3Ccircle cx='14.75' cy='16.76' r='1.5'/%3E%3Ccircle cx='9.25' cy='16.76' r='1.5'/%3E%3Ccircle cx='14.75' cy='7.24' r='1.5'/%3E%3Ccircle cx='9.25' cy='7.24' r='1.5'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+  :root{
+    --bg:#0B0F14; --panel:#151C25; --text:#F2F5F8; --muted:#97A3B0;
+    --court:#1F5AA6; --kitchen:#B8322C; --line:#fff;
+    --fg:#FFFF00; --sb:#000000;            /* scoreboard colors (style button) */
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:var(--bg);color:var(--text);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-text-size-adjust:100%}
+  body{-webkit-tap-highlight-color:transparent}
+  button{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+  [hidden]{display:none!important}
+  .num{font-weight:800;font-variant-numeric:tabular-nums;line-height:1;white-space:nowrap}
+
+  /* ---------- Games list ---------- */
+  #list{min-height:100%;padding:calc(env(safe-area-inset-top) + 28px) calc(env(safe-area-inset-right) + 28px)
+    calc(env(safe-area-inset-bottom) + 28px) calc(env(safe-area-inset-left) + 28px)}
+  .top{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:24px}
+  .top h1{display:flex;align-items:center;gap:.4em;font-size:clamp(24px,4vw,38px);font-weight:800;letter-spacing:-.01em}
+  .top h1 svg{width:1em;height:1em}
+  .top .sub{color:var(--muted);font-size:15px;margin-top:4px}
+  .status{color:var(--muted);font-size:14px;display:flex;align-items:center;gap:8px}
+  .status .dot{width:9px;height:9px;border-radius:50%;background:#3BC46B;box-shadow:0 0 0 3px rgba(59,196,107,.2)}
+  .status.bad .dot{background:#E5484D;box-shadow:0 0 0 3px rgba(229,72,77,.2)}
+
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr));gap:24px}
+  .card{display:flex;flex-direction:column;gap:12px;background:var(--panel);border:0;border-radius:18px;
+    padding:12px 12px 16px;text-align:left;cursor:pointer;transition:transform .12s ease, background .12s ease}
+  .card:hover{background:#1B2430}
+  .card:active{transform:scale(.98)}
+  .court{position:relative;container-type:inline-size;aspect-ratio:20/30;border-radius:8px;overflow:hidden;
+    background:var(--court);border:3px solid var(--line)}
+  .court .k{position:absolute;left:0;right:0;top:34%;height:32%;background:var(--kitchen);
+    border-top:2px solid var(--line);border-bottom:2px solid var(--line);display:grid;place-items:center}
+  .court .cl{position:absolute;left:50%;width:2px;margin-left:-1px;height:34%;background:var(--line)}
+  .court .cl.t{top:0} .court .cl.b{bottom:0}
+  .court .s{color:#fff;font-size:21cqw;text-shadow:0 .04em 0 rgba(0,0,0,.2)}
+  .meta .m1{font-weight:700;font-size:16px}
+  .meta .m2{color:var(--muted);font-size:14px;margin-top:3px}
+
+  .empty{max-width:520px;margin:12vh auto 0;text-align:center}
+  .empty .court{width:120px;margin:0 auto 24px;opacity:.5}
+  .empty-title{font-size:24px;font-weight:800}
+  .empty-sub{color:var(--muted);font-size:16px;line-height:1.5;margin-top:8px}
+
+  /* ---------- Scoreboard ---------- */
+  #board{position:fixed;inset:0;background:var(--sb);color:var(--fg);display:flex;flex-direction:column;
+    align-items:center;justify-content:center;overflow:hidden;cursor:default;user-select:none;-webkit-user-select:none}
+  #board.idle{cursor:none}
+  .sb-score{letter-spacing:0}
+  .sb-score .sep{display:inline-block;margin:0 .03em}
+  .sb-note{font-weight:800;letter-spacing:.2em;padding-left:.2em;margin-top:.15em;text-align:center}
+  .sb-note.waiting{letter-spacing:.02em;padding-left:0;font-weight:700;opacity:.8}
+  .controls{position:absolute;left:0;right:0;top:0;display:flex;justify-content:space-between;gap:12px;
+    padding:calc(env(safe-area-inset-top) + 14px) calc(env(safe-area-inset-right) + 14px) 0 calc(env(safe-area-inset-left) + 14px);
+    transition:opacity .3s ease;pointer-events:none}
+  .controls > *{pointer-events:auto}
+  #board.idle .controls{opacity:0}
+  #board.idle .controls > *{pointer-events:none}
+  .ctl-right{display:flex;gap:10px}
+  .ctl{height:44px;min-width:44px;padding:0 14px;border-radius:22px;background:transparent;color:var(--fg);
+    border:2px solid currentColor;opacity:.6;font-size:16px;font-weight:700;display:inline-flex;align-items:center;
+    justify-content:center;gap:6px;cursor:pointer}
+  .ctl:hover{opacity:.9}
+  .ctl svg{width:20px;height:20px}
+  .toast{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 18px);transform:translateX(-50%);
+    font-size:16px;font-weight:700;padding:8px 16px;border-radius:20px;border:2px solid currentColor;opacity:0;
+    transition:opacity .25s ease;pointer-events:none;white-space:nowrap}
+  .toast.show{opacity:.8}
+  .conn{position:absolute;right:calc(env(safe-area-inset-right) + 16px);bottom:calc(env(safe-area-inset-bottom) + 14px);
+    font-size:14px;font-weight:700;opacity:.6}
+  #measure{position:absolute;left:-9999px;top:0;font-size:100px;visibility:hidden}
+</style>
+</head>
+<body>
+
+<!-- ===================== GAMES LIST ===================== -->
+<section id="list">
+  <header class="top">
+    <div>
+      <h1><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#pb"/></svg>Live Scores</h1>
+      <div class="sub">Tap a game to show its scoreboard</div>
+    </div>
+    <div class="status" id="listStatus"><span class="dot"></span><span id="listStatusText">Connecting…</span></div>
+  </header>
+  <div class="grid" id="grid"></div>
+  <div class="empty" id="empty" hidden>
+    <div class="court"><div class="cl t"></div><div class="cl b"></div><div class="k"></div></div>
+    <div class="empty-title">No games in progress</div>
+    <div class="empty-sub">In What's the Score, turn on Settings → Live Scores, then start a game. It will appear here on its own.</div>
+  </div>
+</section>
+
+<!-- ===================== SCOREBOARD ===================== -->
+<section id="board" hidden>
+  <div class="sb-score num" id="sbScore"></div>
+  <div class="sb-note" id="sbNote" hidden></div>
+  <div class="controls">
+    <button type="button" class="ctl" id="backBtn" aria-label="Back to games">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Games
+    </button>
+    <div class="ctl-right">
+      <button type="button" class="ctl" id="styleBtn" aria-label="Change colors">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg>
+      </button>
+      <button type="button" class="ctl" id="fsBtn" aria-label="Full screen">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+  <div class="conn" id="conn" hidden>Reconnecting…</div>
+</section>
+
+<span id="measure" class="num sb-score"></span>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <g id="pb">
+      <circle cx="12" cy="12" r="11" fill="#E4EF3B" stroke="#A8B320" stroke-width="1"/>
+      <circle cx="9" cy="8" r="6" fill="#fff" opacity=".18"/>
+      <g fill="#9AA51C">
+        <circle cx="12" cy="12" r="1.6"/>
+        <circle cx="17.5" cy="12" r="1.45"/><circle cx="6.5" cy="12" r="1.45"/>
+        <circle cx="14.75" cy="16.76" r="1.45"/><circle cx="9.25" cy="16.76" r="1.45"/>
+        <circle cx="14.75" cy="7.24" r="1.45"/><circle cx="9.25" cy="7.24" r="1.45"/>
+      </g>
+    </g>
+  </defs>
+</svg>
+
+<script>
+(() => {
+  'use strict';
+
+  // Live score relay (Cloudflare Worker). Must match LIVE_URL in the scorekeeper app.
+  const LIVE_URL = (window.WTS_LIVE_URL || 'https://whatsthescore-live.jradio.workers.dev').replace(/\/$/, '');
+  const LIST_POLL_MS = 3000;
+  const BOARD_POLL_MS = 1500;
+  const STYLE_KEY = 'whats-the-score:board-style';
+  const STYLES = [
+    { name: 'Yellow on black', fg: '#FFFF00', bg: '#000000' },   // best overall
+    { name: 'White on black',  fg: '#FFFFFF', bg: '#000000' },
+    { name: 'Black on yellow', fg: '#000000', bg: '#FFFF00' },   // heavy outdoor glare
+    { name: 'Black on white',  fg: '#000000', bg: '#FFFFFF' }
+  ];
+
+  const $ = id => document.getElementById(id);
+  const listEl = $('list'), gridEl = $('grid'), emptyEl = $('empty');
+  const boardEl = $('board'), sbScore = $('sbScore'), sbNote = $('sbNote'), measureEl = $('measure');
+  const statusEl = $('listStatus'), statusText = $('listStatusText'), connEl = $('conn'), toastEl = $('toast');
+
+  const cap = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
+  const timeOf = ms => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  async function getJSON(path) {
+    const r = await fetch(LIVE_URL + path, { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  }
+
+  /* ---------- Routing: #game=<device id> shows that device's scoreboard ---------- */
+  let current = null;          // device id on the scoreboard, or null for the list
+  let pollTimer = null, pollGen = 0;
+
+  function route() {
+    const m = /^#game=([A-Za-z0-9]{6,32})$/.exec(location.hash);
+    if (m) openBoard(m[1]); else openList();
+  }
+  window.addEventListener('hashchange', route);
+
+  function schedule(fn, ms) {
+    clearTimeout(pollTimer);
+    const gen = ++pollGen;
+    pollTimer = setTimeout(() => { if (gen === pollGen) fn(); }, ms);
+  }
+
+  /* ---------- Games list ---------- */
+  const cards = new Map();     // device -> card element
+
+  function openList() {
+    current = null;
+    boardEl.hidden = true;
+    listEl.hidden = false;
+    releaseAwake();
+    exitFullscreen();
+    pollList();
+  }
+
+  async function pollList() {
+    if (current !== null) return;
+    const gen = pollGen;
+    try {
+      const data = await getJSON('/games');
+      if (gen !== pollGen || current !== null) return;
+      renderList(data.games || []);
+      statusEl.classList.remove('bad');
+      statusText.textContent = (data.games || []).length ? 'Live' : 'Waiting for games';
+    } catch (e) {
+      statusEl.classList.add('bad');
+      statusText.textContent = "Can't reach live scores – retrying";
+    }
+    if (current === null) schedule(pollList, LIST_POLL_MS);
+  }
+
+  function renderList(games) {
+    const seen = new Set();
+    games.forEach((g, i) => {
+      seen.add(g.device);
+      let card = cards.get(g.device);
+      if (!card) {
+        card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'card';
+        card.innerHTML = '<div class="court"><div class="cl t"></div><div class="cl b"></div>' +
+          '<div class="k"><span class="s num"></span></div></div>' +
+          '<div class="meta"><div class="m1"></div><div class="m2"></div></div>';
+        card.addEventListener('click', () => {
+          enterFullscreen();                               // needs the tap, so do it here
+          location.hash = 'game=' + card.dataset.device;
+        });
+        cards.set(g.device, card);
+      }
+      card.dataset.device = g.device;
+      card.querySelector('.s').textContent = g.call;
+      card.querySelector('.m1').textContent = `${cap(g.type)} · ${cap(g.scoring)} · to ${g.points}`;
+      card.querySelector('.m2').textContent = 'Started ' + timeOf(g.started);
+      card.setAttribute('aria-label', `Score ${g.call}, ${g.type}, started ${timeOf(g.started)}`);
+      if (gridEl.children[i] !== card) gridEl.insertBefore(card, gridEl.children[i] || null);
+    });
+    for (const [dev, card] of cards) {
+      if (!seen.has(dev)) { card.remove(); cards.delete(dev); }
+    }
+    emptyEl.hidden = games.length > 0;
+  }
+
+  /* ---------- Scoreboard ---------- */
+  let fails = 0, lastText = null;
+
+  function openBoard(device) {
+    current = device;
+    listEl.hidden = true;
+    boardEl.hidden = false;
+    lastText = null;
+    fails = 0;
+    connEl.hidden = true;
+    showBoard({ waiting: 'Loading…' });
+    wake();
+    keepAwake();
+    pollBoard();
+  }
+
+  async function pollBoard() {
+    const device = current;
+    if (!device) return;
+    const gen = pollGen;
+    try {
+      const data = await getJSON('/device?id=' + encodeURIComponent(device));
+      if (gen !== pollGen || current !== device) return;
+      fails = 0;
+      connEl.hidden = true;
+      const g = data.game;
+      const stale = g && g.status === 'live' && data.now - g.updated > (data.liveWindowMs || 1800000);
+      if (!g || g.status === 'abandoned' || stale) showBoard({ waiting: 'Waiting for next game…' });
+      else showBoard({ call: g.call, final: g.status === 'final' });
+    } catch (e) {
+      if (++fails >= 3) connEl.hidden = false;
+    }
+    if (current === device) schedule(pollBoard, BOARD_POLL_MS);
+  }
+
+  function showBoard({ call, final, waiting }) {
+    const key = waiting ? 'w:' + waiting : (final ? 'f:' : 'l:') + call;
+    if (key === lastText) return;
+    lastText = key;
+    if (waiting) {
+      sbScore.hidden = true;
+      sbNote.hidden = false;
+      sbNote.className = 'sb-note waiting';
+      sbNote.textContent = waiting;
+    } else {
+      sbScore.hidden = false;
+      sbScore.innerHTML = call.split('–').map(esc).join('<span class="sep">–</span>');
+      sbNote.hidden = !final;
+      sbNote.className = 'sb-note';
+      sbNote.textContent = final ? 'FINAL' : '';
+    }
+    fitBoard();
+  }
+
+  // Make the score as large as the screen allows.
+  function fitBoard() {
+    const W = window.innerWidth, H = window.innerHeight;
+    if (!sbScore.hidden) {
+      measureEl.innerHTML = sbScore.innerHTML;
+      const w100 = measureEl.getBoundingClientRect().width || 1;   // width at 100px
+      const hShare = sbNote.hidden ? 0.86 : 0.7;
+      const fs = Math.max(24, Math.min(W * 0.94 * 100 / w100, H * hShare));
+      sbScore.style.fontSize = fs.toFixed(0) + 'px';
+      sbNote.style.fontSize = Math.max(16, Math.min(fs * 0.2, H * 0.1)).toFixed(0) + 'px';
+    } else {
+      sbNote.style.fontSize = Math.max(18, Math.min(W, H) * 0.06).toFixed(0) + 'px';
+    }
+  }
+  window.addEventListener('resize', fitBoard);
+
+  /* ---------- Scoreboard controls ---------- */
+  let styleIdx = 0;
+  try { styleIdx = Math.max(0, Math.min(STYLES.length - 1, Number(localStorage.getItem(STYLE_KEY)) || 0)); } catch (e) {}
+  function applyStyle() {
+    const s = STYLES[styleIdx];
+    document.documentElement.style.setProperty('--fg', s.fg);
+    document.documentElement.style.setProperty('--sb', s.bg);
+  }
+  applyStyle();
+
+  $('styleBtn').addEventListener('click', e => {
+    e.stopPropagation();
+    styleIdx = (styleIdx + 1) % STYLES.length;
+    applyStyle();
+    try { localStorage.setItem(STYLE_KEY, String(styleIdx)); } catch (err) {}
+    toast(STYLES[styleIdx].name);
+    wake();
+  });
+
+  $('backBtn').addEventListener('click', e => {
+    e.stopPropagation();
+    if (history.length > 1 && /^#game=/.test(location.hash)) history.back();
+    else location.hash = '';
+  });
+
+  const fsSupported = !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen);
+  $('fsBtn').hidden = !fsSupported;
+  $('fsBtn').addEventListener('click', e => {
+    e.stopPropagation();
+    if (document.fullscreenElement || document.webkitFullscreenElement) exitFullscreen(); else enterFullscreen();
+    wake();
+  });
+  function enterFullscreen() {
+    const el = document.documentElement;
+    try {
+      const p = el.requestFullscreen ? el.requestFullscreen({ navigationUI: 'hide' }) : el.webkitRequestFullscreen && el.webkitRequestFullscreen();
+      if (p && p.catch) p.catch(() => {});
+    } catch (e) {}
+  }
+  function exitFullscreen() {
+    try {
+      if (document.fullscreenElement) { const p = document.exitFullscreen(); if (p && p.catch) p.catch(() => {}); }
+      else if (document.webkitFullscreenElement) document.webkitExitFullscreen();
+    } catch (e) {}
+  }
+
+  // Controls fade out after a few seconds; tap or move the mouse to bring them back.
+  let idleTimer = null;
+  function wake() {
+    boardEl.classList.remove('idle');
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => boardEl.classList.add('idle'), 4000);
+  }
+  boardEl.addEventListener('pointerdown', wake);
+  boardEl.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') wake(); });
+
+  let toastTimer = null;
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1600);
+  }
+
+  /* ---------- Keep the tablet's screen on while a scoreboard is up ---------- */
+  let wakeLock = null;
+  async function keepAwake() {
+    try {
+      if ('wakeLock' in navigator && !wakeLock && current) {
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener('release', () => { wakeLock = null; });
+      }
+    } catch (e) { wakeLock = null; }
+  }
+  function releaseAwake() { try { wakeLock && wakeLock.release(); } catch (e) {} wakeLock = null; }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      if (current) { keepAwake(); pollBoard(); } else pollList();
+    }
+  });
+
+  route();
+})();
+</script>
+</body>
+</html>
