@@ -81,8 +81,17 @@
     font-size:16px;font-weight:700;padding:8px 16px;border-radius:20px;border:2px solid currentColor;opacity:0;
     transition:opacity .25s ease;pointer-events:none;white-space:nowrap}
   .toast.show{opacity:.8}
-  .conn{position:absolute;right:calc(env(safe-area-inset-right) + 16px);bottom:calc(env(safe-area-inset-bottom) + 14px);
-    font-size:14px;font-weight:700;opacity:.6}
+  .conn{position:absolute;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 26px);
+    font-size:14px;font-weight:700;opacity:.6;white-space:nowrap}
+
+  /* Serve markers: 1 ball = server 1 (or singles / rally), 2 balls = server 2 */
+  .markers{--mk:clamp(36px,9vmin,120px);--my:max(72px,8vmin);position:absolute;display:flex;
+    gap:calc(var(--mk)*.22);pointer-events:none}
+  .markers svg{display:block;width:var(--mk);height:var(--mk);color:var(--fg)}
+  .markers[data-pos^="t"]{top:calc(var(--my) + env(safe-area-inset-top))}
+  .markers[data-pos^="b"]{bottom:calc(var(--my) + env(safe-area-inset-bottom))}
+  .markers[data-pos$="l"]{left:calc(4vmin + env(safe-area-inset-left))}
+  .markers[data-pos$="r"]{right:calc(4vmin + env(safe-area-inset-right))}
   #measure{position:absolute;left:-9999px;top:0;font-size:100px;visibility:hidden}
 </style>
 </head>
@@ -109,11 +118,15 @@
 <section id="board" hidden>
   <div class="sb-score num" id="sbScore"></div>
   <div class="sb-note" id="sbNote" hidden></div>
+  <div class="markers" id="markers" hidden></div>
   <div class="controls">
     <button type="button" class="ctl" id="backBtn" aria-label="Back to games">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Games
     </button>
     <div class="ctl-right">
+      <button type="button" class="ctl" id="sidesBtn" aria-label="Serve markers: swap which team is on the left">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h13M14 5l3 3-3 3M20 16H7M10 13l-3 3 3 3"/></svg>
+      </button>
       <button type="button" class="ctl" id="styleBtn" aria-label="Change colors">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg>
       </button>
@@ -252,6 +265,58 @@
   /* ---------- Scoreboard ---------- */
   let fails = 0, lastText = null;
 
+  // Serve markers, for a tablet beside the court near the net. The button cycles:
+  // You on the left -> You on the right -> markers off. Saved per scorekeeping device.
+  const SIDES_KEY = 'whats-the-score:board-sides:';
+  const SIDE_MODES = ['you-left', 'you-right', 'off'];
+  const SIDE_LABELS = {
+    'you-left': 'You on left \u00b7 Them on right',
+    'you-right': 'Them on left \u00b7 You on right',
+    'off': 'Serve markers off'
+  };
+  const MARKER_SVG = '<svg viewBox="-2 -2 28 28"><circle cx="12" cy="12" r="12.7" fill="none" stroke="currentColor" stroke-width="1.6"/><use href="#pb"/></svg>';
+  const markersEl = $('markers');
+  let sidesMode = 'you-left', liveGame = null, markersKey = null;
+
+  function loadSides(device) {
+    try {
+      const m = localStorage.getItem(SIDES_KEY + device);
+      return SIDE_MODES.includes(m) ? m : 'you-left';
+    } catch (e) { return 'you-left'; }
+  }
+
+  function renderMarkers() {
+    const g = liveGame;
+    let pos = null, n = 1;
+    if (g && g.court && sidesMode !== 'off') {
+      const serverOnLeft = (g.serving === 'you') === (sidesMode === 'you-left');
+      // Seen from beside the court: the team on the left faces right, so its right-hand
+      // service court is the bottom one; the team on the right faces left, so its
+      // right-hand service court is the top one.
+      const bottom = serverOnLeft ? g.court === 'right' : g.court === 'left';
+      pos = (bottom ? 'b' : 't') + (serverOnLeft ? 'l' : 'r');
+      if (g.type === 'doubles' && g.scoring === 'regular' && g.server === 2) n = 2;
+    }
+    const key = pos ? pos + n : '';
+    if (key === markersKey) return;
+    markersKey = key;
+    if (pos) {
+      markersEl.dataset.pos = pos;
+      markersEl.innerHTML = MARKER_SVG.repeat(n);
+    }
+    markersEl.hidden = !pos;
+    fitBoard();
+  }
+
+  $('sidesBtn').addEventListener('click', e => {
+    e.stopPropagation();
+    sidesMode = SIDE_MODES[(SIDE_MODES.indexOf(sidesMode) + 1) % SIDE_MODES.length];
+    try { if (current) localStorage.setItem(SIDES_KEY + current, sidesMode); } catch (err) {}
+    toast(SIDE_LABELS[sidesMode]);
+    renderMarkers();
+    wake();
+  });
+
   function openBoard(device) {
     current = device;
     listEl.hidden = true;
@@ -259,6 +324,10 @@
     lastText = null;
     fails = 0;
     connEl.hidden = true;
+    sidesMode = loadSides(device);
+    liveGame = null;
+    markersKey = null;
+    renderMarkers();
     showBoard({ waiting: 'Loading…' });
     wake();
     keepAwake();
@@ -276,6 +345,8 @@
       connEl.hidden = true;
       const g = data.game;
       const stale = g && g.status === 'live' && data.now - g.updated > (data.liveWindowMs || 1800000);
+      liveGame = g && g.status === 'live' && !stale ? g : null;
+      renderMarkers();
       if (!g || g.status === 'abandoned' || stale) showBoard({ waiting: 'Waiting for next game…' });
       else showBoard({ call: g.call, final: g.status === 'final' });
     } catch (e) {
@@ -309,7 +380,7 @@
     if (!sbScore.hidden) {
       measureEl.innerHTML = sbScore.innerHTML;
       const w100 = measureEl.getBoundingClientRect().width || 1;   // width at 100px
-      const hShare = sbNote.hidden ? 0.86 : 0.7;
+      const hShare = sbNote.hidden && markersEl.hidden ? 0.86 : 0.7;   // leave room for FINAL / markers
       const fs = Math.max(24, Math.min(W * 0.94 * 100 / w100, H * hShare));
       sbScore.style.fontSize = fs.toFixed(0) + 'px';
       sbNote.style.fontSize = Math.max(16, Math.min(fs * 0.2, H * 0.1)).toFixed(0) + 'px';
