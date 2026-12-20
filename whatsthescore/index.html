@@ -449,7 +449,8 @@
     liveQueue = JSON.stringify({
       device: DEVICE_ID, game: s.id, started: s.started, seq: liveSeq, status,
       call: callText(s), type: s.type, scoring: s.scoring, points: s.points, serving: s.serving,
-      you: s.score.you, them: s.score.them, server: s.serverNum, winner: s.over ? s.serving : null
+      you: s.score.you, them: s.score.them, server: s.serverNum, court: s.court,
+      winner: s.over ? s.serving : null
     });
     sendLive();
   }
