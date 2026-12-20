@@ -87,7 +87,8 @@
   /* Serve markers: 1 ball = server 1 (or singles / rally), 2 balls = server 2 */
   .markers{--mk:clamp(36px,9vmin,120px);--my:max(72px,8vmin);position:absolute;display:flex;
     gap:calc(var(--mk)*.22);pointer-events:none}
-  .markers svg{display:block;width:var(--mk);height:var(--mk);color:var(--fg)}
+  .markers svg{display:block;width:var(--mk);height:var(--mk);
+    filter:drop-shadow(0 calc(var(--mk) * .03) calc(var(--mk) * .05) rgba(0,0,0,.45))}   /* same look as the watch */
   .markers[data-pos^="t"]{top:calc(var(--my) + env(safe-area-inset-top))}
   .markers[data-pos^="b"]{bottom:calc(var(--my) + env(safe-area-inset-bottom))}
   .markers[data-pos$="l"]{left:calc(4vmin + env(safe-area-inset-left))}
@@ -124,7 +125,7 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Games
     </button>
     <div class="ctl-right">
-      <button type="button" class="ctl" id="sidesBtn" aria-label="Serve markers: swap which team is on the left">
+      <button type="button" class="ctl" id="sidesBtn" aria-label="Serve markers: change view">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h13M14 5l3 3-3 3M20 16H7M10 13l-3 3 3 3"/></svg>
       </button>
       <button type="button" class="ctl" id="styleBtn" aria-label="Change colors">
@@ -151,6 +152,9 @@
         <circle cx="17.5" cy="12" r="1.45"/><circle cx="6.5" cy="12" r="1.45"/>
         <circle cx="14.75" cy="16.76" r="1.45"/><circle cx="9.25" cy="16.76" r="1.45"/>
         <circle cx="14.75" cy="7.24" r="1.45"/><circle cx="9.25" cy="7.24" r="1.45"/>
+        <circle cx="12" cy="21.2" r="1.1"/><circle cx="12" cy="2.8" r="1.1"/>
+        <circle cx="19.95" cy="16.6" r="1.1"/><circle cx="4.05" cy="16.6" r="1.1"/>
+        <circle cx="19.95" cy="7.4" r="1.1"/><circle cx="4.05" cy="7.4" r="1.1"/>
       </g>
     </g>
   </defs>
@@ -265,16 +269,20 @@
   /* ---------- Scoreboard ---------- */
   let fails = 0, lastText = null;
 
-  // Serve markers, for a tablet beside the court near the net. The button cycles:
-  // You on the left -> You on the right -> markers off. Saved per scorekeeping device.
+  // Serve markers. The button cycles five views, saved per scorekeeping device:
+  //   Side view  (tablet beside the court, near the net): You on the left / You on the right
+  //   Front view (tablet behind one end of the court):   Them at the tablet's end / You at the tablet's end
+  //   Off
   const SIDES_KEY = 'whats-the-score:board-sides:';
-  const SIDE_MODES = ['you-left', 'you-right', 'off'];
+  const SIDE_MODES = ['you-left', 'you-right', 'front-you-bottom', 'front-you-top', 'off'];
   const SIDE_LABELS = {
-    'you-left': 'You on left \u00b7 Them on right',
-    'you-right': 'Them on left \u00b7 You on right',
+    'you-left': 'Side view \u00b7 You on left',
+    'you-right': 'Side view \u00b7 You on right',
+    'front-you-bottom': "Front view \u00b7 Them at tablet's end",
+    'front-you-top': "Front view \u00b7 You at tablet's end",
     'off': 'Serve markers off'
   };
-  const MARKER_SVG = '<svg viewBox="-2 -2 28 28"><circle cx="12" cy="12" r="12.7" fill="none" stroke="currentColor" stroke-width="1.6"/><use href="#pb"/></svg>';
+  const MARKER_SVG = '<svg viewBox="0 0 24 24"><use href="#pb"/></svg>';
   const markersEl = $('markers');
   let sidesMode = 'you-left', liveGame = null, markersKey = null;
 
@@ -288,15 +296,23 @@
   function renderMarkers() {
     const g = liveGame;
     let pos = null, n = 1;
-    if (g && g.court && sidesMode !== 'off') {
+    if (g && g.court && (sidesMode === 'you-left' || sidesMode === 'you-right')) {
+      // Side view: left/right = which team, top/bottom = which service court.
+      // The team on the left faces right, so its right-hand service court is the bottom one;
+      // the team on the right faces left, so its right-hand service court is the top one.
       const serverOnLeft = (g.serving === 'you') === (sidesMode === 'you-left');
-      // Seen from beside the court: the team on the left faces right, so its right-hand
-      // service court is the bottom one; the team on the right faces left, so its
-      // right-hand service court is the top one.
       const bottom = serverOnLeft ? g.court === 'right' : g.court === 'left';
       pos = (bottom ? 'b' : 't') + (serverOnLeft ? 'l' : 'r');
-      if (g.type === 'doubles' && g.scoring === 'regular' && g.server === 2) n = 2;
+    } else if (g && g.court && (sidesMode === 'front-you-bottom' || sidesMode === 'front-you-top')) {
+      // Front view: top/bottom = which team (top = the team at the tablet's end),
+      // left/right = which service court, as seen by people looking at the tablet.
+      // The team at the tablet's end faces those viewers, so its right-hand court is on the
+      // screen's left; the far team faces the tablet, so its right-hand court is on the right.
+      const serverOnTop = (g.serving === 'you') === (sidesMode === 'front-you-top');
+      const onRight = serverOnTop ? g.court === 'left' : g.court === 'right';
+      pos = (serverOnTop ? 't' : 'b') + (onRight ? 'r' : 'l');
     }
+    if (pos && g.type === 'doubles' && g.scoring === 'regular' && g.server === 2) n = 2;
     const key = pos ? pos + n : '';
     if (key === markersKey) return;
     markersKey = key;
