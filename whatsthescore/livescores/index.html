@@ -86,9 +86,14 @@
 
   /* Serve markers: 1 ball = server 1 (or singles / rally), 2 balls = server 2 */
   .markers{--mk:clamp(36px,9vmin,120px);--my:max(72px,8vmin);position:absolute;display:flex;
-    gap:calc(var(--mk)*.22);pointer-events:none}
+    gap:calc(var(--mk)*.22);pointer-events:none}   /* --mk is resized in fitBoard() */
   .markers svg{display:block;width:var(--mk);height:var(--mk);
     filter:drop-shadow(0 calc(var(--mk) * .03) calc(var(--mk) * .05) rgba(0,0,0,.45))}   /* same look as the watch */
+  .markers .pb-m{display:none}
+  /* Outdoor styles (black on yellow / white): solid black balls, holes in the background color */
+  #board.light .markers svg{filter:none;color:var(--sb)}
+  #board.light .markers .pb-c{display:none}
+  #board.light .markers .pb-m{display:inline}
   .markers[data-pos^="t"]{top:calc(var(--my) + env(safe-area-inset-top))}
   .markers[data-pos^="b"]{bottom:calc(var(--my) + env(safe-area-inset-bottom))}
   .markers[data-pos$="l"]{left:calc(4vmin + env(safe-area-inset-left))}
@@ -157,6 +162,18 @@
         <circle cx="19.95" cy="7.4" r="1.1"/><circle cx="4.05" cy="7.4" r="1.1"/>
       </g>
     </g>
+    <g id="pbMono">
+      <circle cx="12" cy="12" r="11.5" fill="#000"/>
+      <g fill="currentColor">
+        <circle cx="12" cy="12" r="1.6"/>
+        <circle cx="17.5" cy="12" r="1.45"/><circle cx="6.5" cy="12" r="1.45"/>
+        <circle cx="14.75" cy="16.76" r="1.45"/><circle cx="9.25" cy="16.76" r="1.45"/>
+        <circle cx="14.75" cy="7.24" r="1.45"/><circle cx="9.25" cy="7.24" r="1.45"/>
+        <circle cx="12" cy="21.2" r="1.1"/><circle cx="12" cy="2.8" r="1.1"/>
+        <circle cx="19.95" cy="16.6" r="1.1"/><circle cx="4.05" cy="16.6" r="1.1"/>
+        <circle cx="19.95" cy="7.4" r="1.1"/><circle cx="4.05" cy="7.4" r="1.1"/>
+      </g>
+    </g>
   </defs>
 </svg>
 
@@ -172,8 +189,8 @@
   const STYLES = [
     { name: 'Yellow on black', fg: '#FFFF00', bg: '#000000' },   // best overall
     { name: 'White on black',  fg: '#FFFFFF', bg: '#000000' },
-    { name: 'Black on yellow', fg: '#000000', bg: '#FFFF00' },   // heavy outdoor glare
-    { name: 'Black on white',  fg: '#000000', bg: '#FFFFFF' }
+    { name: 'Black on yellow', fg: '#000000', bg: '#FFFF00', light: true },   // heavy outdoor glare
+    { name: 'Black on white',  fg: '#000000', bg: '#FFFFFF', light: true }
   ];
 
   const $ = id => document.getElementById(id);
@@ -282,7 +299,8 @@
     'front-you-top': "Front view \u00b7 You at tablet's end",
     'off': 'Serve markers off'
   };
-  const MARKER_SVG = '<svg viewBox="0 0 24 24"><use href="#pb"/></svg>';
+  // Color ball for the dark styles, black ball for the light (outdoor) styles; CSS shows one.
+  const MARKER_SVG = '<svg viewBox="0 0 24 24"><use class="pb-c" href="#pb"/><use class="pb-m" href="#pbMono"/></svg>';
   const markersEl = $('markers');
   let sidesMode = 'you-left', liveGame = null, markersKey = null;
 
@@ -403,8 +421,37 @@
     } else {
       sbNote.style.fontSize = Math.max(18, Math.min(W, H) * 0.06).toFixed(0) + 'px';
     }
+    sizeMarkers(W, H);
   }
   window.addEventListener('resize', fitBoard);
+
+  // Serve balls: as big as fits between the buttons and the tallest the digits can ever be
+  // on this screen (a short score like 0–0), so the balls never make the digits smaller.
+  const metricsCtx = document.createElement('canvas').getContext('2d');
+  function sizeMarkers(W, H) {
+    measureEl.innerHTML = '0<span class="sep">\u2013</span>0';
+    const wMin = measureEl.getBoundingClientRect().width || 1;
+    const fsMax = Math.min(W * 0.94 * 100 / wMin, H * 0.7);
+    let A = 0.95, D = 0.25, C = 0.73;          // font ascent, descent, digit height (em)
+    try {
+      metricsCtx.font = '800 100px ' + getComputedStyle(sbScore).fontFamily;
+      const m = metricsCtx.measureText('0123456789');
+      if (m.fontBoundingBoxAscent) { A = m.fontBoundingBoxAscent / 100; D = m.fontBoundingBoxDescent / 100; }
+      if (m.actualBoundingBoxAscent) C = m.actualBoundingBoxAscent / 100;
+    } catch (e) {}
+    const baseline = (H - fsMax) / 2 + fsMax * (1 + A - D) / 2;
+    const digitTop = baseline - fsMax * C;
+    const gap = 14;
+    let my = Math.max(72, Math.min(W, H) * 0.08);   // keep clear of the buttons at the top
+    let room = Math.min(digitTop - my - gap, H - baseline - my - gap);
+    if (room < 40) {                                // short screen (a phone on its side): sit beside the buttons
+      my = 12;
+      room = Math.min(digitTop - my - gap, H - baseline - my - gap);
+    }
+    const mk = Math.max(20, Math.min(Math.min(W, H) * 0.16, room));
+    markersEl.style.setProperty('--mk', mk.toFixed(0) + 'px');
+    markersEl.style.setProperty('--my', my.toFixed(0) + 'px');
+  }
 
   /* ---------- Scoreboard controls ---------- */
   let styleIdx = 0;
@@ -413,6 +460,7 @@
     const s = STYLES[styleIdx];
     document.documentElement.style.setProperty('--fg', s.fg);
     document.documentElement.style.setProperty('--sb', s.bg);
+    boardEl.classList.toggle('light', !!s.light);
   }
   applyStyle();
 
