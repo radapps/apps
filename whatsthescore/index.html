@@ -455,19 +455,33 @@
     sendLive();
   }
   // Sends only the newest score; if the network is down, retries every few seconds.
+  // Each upload gets a time limit: a request that never gets an answer (dropped
+  // connection, watch radio switching) used to block every later update.
+  const LIVE_TIMEOUT_MS = 6000;
   async function sendLive() {
     if (liveBusy || !liveQueue) return;
     const body = liveQueue;
     liveQueue = null;
     liveBusy = true;
-    let done = false;
+    let done = false, timer = null;
+    const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
     try {
-      const r = await fetch(LIVE_URL + '/push', {
-        method: 'POST', body, keepalive: true, cache: 'no-store',
-        headers: { 'Content-Type': 'text/plain' }      // simple request: no CORS preflight
+      const req = fetch(LIVE_URL + '/push', {
+        method: 'POST', body, cache: 'no-store',
+        headers: { 'Content-Type': 'text/plain' },     // simple request: no CORS preflight
+        signal: ctrl ? ctrl.signal : undefined
       });
+      req.catch(() => {});
+      const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => {
+          try { if (ctrl) ctrl.abort(); } catch (e) {}
+          reject(new Error('timeout'));
+        }, LIVE_TIMEOUT_MS);
+      });
+      const r = await Promise.race([req, timeout]);
       done = r.ok || (r.status >= 400 && r.status < 500);  // don't retry what the server rejected
-    } catch (e) { /* offline */ }
+    } catch (e) { /* offline or timed out */ }
+    clearTimeout(timer);
     liveBusy = false;
     if (!done && !liveQueue) {
       liveQueue = body;
@@ -659,7 +673,9 @@
   }
   function releaseAwake() { try { wakeLock && wakeLock.release(); } catch (e) {} wakeLock = null; }
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && !gameEl.hidden && settings.screen === 'on') keepAwake();
+    if (document.visibilityState !== 'visible' || gameEl.hidden || !st) return;
+    if (settings.screen === 'on') keepAwake();
+    pushLive(st, st.over ? 'final' : 'live');   // screen back on: resend the score in case one was missed
   });
 
   // Hook for automated testing only
